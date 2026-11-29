@@ -4,7 +4,8 @@ import { reportAdmin } from '@/lib/service-report-auth';
 import { readJsonBody } from '@/lib/request-body';
 import { smappeeFileSource, MAX_ENERGY_BYTES, inspectEnergyTable } from '@/lib/energy-import';
 import { normalizeEnergy } from '@/lib/energy-metrics';
-import { energyReports, energyHeaders } from '@/lib/energy-reports-server';
+import { energyReports, energyHeaders, adminEnergySystem } from '@/lib/energy-reports-server';
+import { synchronizeReportDetails } from '@/lib/energy-report-profile';
 export const runtime='nodejs';
 export async function GET(request:Request) {
  try { const q=new URL(request.url).searchParams;return NextResponse.json({reports:await energyReports(q.get('token'),q.get('system'),q.get('id'))},{headers:energyHeaders}); }
@@ -30,7 +31,9 @@ export async function POST(request:Request) {
   const start=requested?.start??detected.start,end=requested?.end??detected.end;
   if(typeof start!=='string'||typeof end!=='string'||start<detected.start||end>detected.end)throw new Error('Elige fechas dentro del periodo que contiene el archivo.');
   const snapshot=normalizeEnergy(table.rows,{...detected,start,end});
-  snapshot.reportDetails=validateReportDetails(body.reportDetails);
+  if(typeof body.system!=='string'||!/^FV-\d+$/.test(body.system))throw new Error('Selecciona el expediente del reporte.');
+  const profile=await adminEnergySystem(db,body.system);
+  snapshot.reportDetails=synchronizeReportDetails(validateReportDetails(body.reportDetails),profile,body.system);
   if(snapshot.reportDetails?.economics&&!economicProjection(snapshot))throw new Error("La proyección requiere al menos un día completo con mediciones válidas. Desactívala o importa otro periodo.");
   if(body.action==='preview')return NextResponse.json({snapshot},{headers:energyHeaders});
   if(typeof body.system!=='string'||!/^FV-\d+$/.test(body.system)||typeof body.title!=='string'||!body.title.trim()||body.title.length>160||typeof body.notes!=='string'||body.notes.length>6000)throw new Error('Revisa expediente, título y notas.');

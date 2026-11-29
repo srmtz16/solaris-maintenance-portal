@@ -5,6 +5,8 @@ export type EnergyReportDetails = {
   client: string; technician: string; location: string; systemType: string;
   modules: string; equipment: string; capacity: string;
   expectedDaily: number | null; reference: string;
+  referenceMode?: 'capacity' | 'manual';
+  referenceBasis?: {capacityKwp:number;dailyKwh:number};
   measurementSource?: string; interpretation?: string;
   economics?: EnergyEconomics;
 };
@@ -21,7 +23,11 @@ export function validateReportDetails(raw: unknown): EnergyReportDetails | undef
   if (expectedDaily !== null && (typeof expectedDaily !== 'number' || !Number.isFinite(expectedDaily) || expectedDaily <= 0 || expectedDaily > 1e9)) throw new Error('La referencia diaria debe ser un número positivo en kWh.');
   const reference = text('reference', 300);
   if (expectedDaily !== null && !reference) throw new Error('Documenta el origen de la generación esperada.');
-  return {client:text('client'),technician:text('technician'),location:text('location'),systemType:text('systemType'),modules:text('modules',30),equipment:text('equipment'),capacity:text('capacity',40),expectedDaily,reference,measurementSource:text('measurementSource',120),interpretation:text('interpretation',600),economics:validateEconomics(input.economics)};
+  if (input.referenceMode !== undefined && !['capacity','manual'].includes(String(input.referenceMode))) throw new Error('Revisa el método de referencia.');
+  const referenceBasis = input.referenceBasis as EnergyReportDetails['referenceBasis'];
+  if (referenceBasis !== undefined && (!referenceBasis || typeof referenceBasis !== 'object' ||
+    ![referenceBasis.capacityKwp,referenceBasis.dailyKwh].every(v=>typeof v==='number'&&Number.isFinite(v)&&v>0&&v<=1e9))) throw new Error('Revisa la base del cálculo por capacidad.');
+  return {client:text('client',160),technician:text('technician'),location:text('location',250),systemType:text('systemType'),modules:text('modules',30),equipment:text('equipment',250),capacity:text('capacity',40),expectedDaily,reference,referenceMode:input.referenceMode as EnergyReportDetails['referenceMode'],referenceBasis:referenceBasis?{capacityKwp:referenceBasis.capacityKwp,dailyKwh:referenceBasis.dailyKwh}:undefined,measurementSource:text('measurementSource',120),interpretation:text('interpretation',600),economics:validateEconomics(input.economics)};
 }
 export function reportPerformance(s: EnergySnapshot) {
   const days = s.daily.length;
